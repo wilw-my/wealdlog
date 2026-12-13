@@ -1,0 +1,22 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  hosted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: hosted build and run
+        run: |
+          clang++ -std=c++11 -Wall -Wextra -Wpedantic -DLOGHOSTED -DLOGLEVEL=0 example.cpp -o example
+          ./example
+
+  freestanding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: freestanding syntax check
+        run: clang++ -std=c++11 -Wall -Wextra -Wpedantic -fsyntax-only -DLOGCOLOR=0 example.cpp

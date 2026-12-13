@@ -1,10 +1,10 @@
 #pragma once
 
 /*
-Hello everone who can look there
-*There is the log lib of weald
-*You can download it free
-                                        */
+ * wealdLog - one easy C++ log lib
+ * Single header, C++11, freestanding friendly.
+ * Licensed under MIT.
+ */
 
 #if defined(LOGHOSTED)
 #include <cstdio>

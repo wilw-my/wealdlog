@@ -53,7 +53,7 @@ int main() {
 ```
 
 ```bash
-clang++ -std=c++11 -DLOGLEVEL=5 example.cpp -o a.elf
+clang++ -std=c++11 -DLOGLEVEL=0 example.cpp -o a.elf
 ```
 
 裸机路径不引入任何标准库头，也不链接任何运行库。
@@ -115,10 +115,12 @@ Logger& getLogger();                           // 全局 logger（函数内静�
 ## 目录结构
 
 ```text
-wealdlog.h   库本体（唯一需要的文件）
-example.cpp  使用示例
-LICENSE      MIT 开源协议
-README.md    本文档
+wealdlog.h              库本体（唯一需要的文件）
+example.cpp             使用示例
+LICENSE                 MIT 开源协议
+README.md               本文档
+.gitignore              忽略编译产物
+.github/workflows/      CI：hosted 编译运行 + 裸机语法检查
 ```
 
 ## 许可
