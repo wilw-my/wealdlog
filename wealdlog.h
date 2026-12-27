@@ -6,8 +6,20 @@
  * Licensed under MIT.
  */
 
-#if defined(LOGHOSTED)
+#if !defined(LOGTOFILE)
+#define LOGTOFILE 0
+#endif
+
+#if !defined(LOGFILEPATHSIZE)
+#define LOGFILEPATHSIZE 260
+#endif
+
+#if defined(LOGHOSTED) || LOGTOFILE
 #include <cstdio>
+#endif
+
+#if LOGTOFILE
+#include <ctime>
 #endif
 
 namespace wealdlog {
@@ -272,6 +284,85 @@ inline void appendLevel(char* buffer, int& pos, int capacity, LogLevel level)
     appendChar(buffer, pos, capacity, ']');
 }
 
+#if LOGTOFILE
+inline int getDayKey()
+{
+    std::time_t now = std::time(nullptr);
+    std::tm* local = std::localtime(&now);
+    if (local == nullptr) {
+        return 0;
+    }
+    return (local->tm_year + 1900) * 10000 + (local->tm_mon + 1) * 100 + local->tm_mday;
+}
+
+inline void buildDailyPath(char* path, int capacity, const char* directory, int day_key)
+{
+    int pos = 0;
+    if (directory != nullptr && directory[0] != '\0') {
+        appendText(path, pos, capacity, directory);
+        int dir_length = 0;
+        while (directory[dir_length] != '\0') {
+            dir_length++;
+        }
+        char last = directory[dir_length - 1];
+        if (last != '/' && last != '\\') {
+#if defined(_WIN32)
+            appendChar(path, pos, capacity, '\\');
+#else
+            appendChar(path, pos, capacity, '/');
+#endif
+        }
+    }
+
+    int year = day_key / 10000;
+    int month = (day_key / 100) % 100;
+    int day = day_key % 100;
+    appendUnsigned(path, pos, capacity, static_cast<unsigned long long>(year), 10);
+    appendChar(path, pos, capacity, '-');
+    if (month < 10) {
+        appendChar(path, pos, capacity, '0');
+    }
+    appendUnsigned(path, pos, capacity, static_cast<unsigned long long>(month), 10);
+    appendChar(path, pos, capacity, '-');
+    if (day < 10) {
+        appendChar(path, pos, capacity, '0');
+    }
+    appendUnsigned(path, pos, capacity, static_cast<unsigned long long>(day), 10);
+    appendText(path, pos, capacity, ".log");
+    path[pos] = '\0';
+}
+
+inline void writeCleanFile(const char* data, int length, std::FILE* file)
+{
+    if (file == nullptr) {
+        return;
+    }
+    int segment_start = 0;
+    int index = 0;
+    while (index < length) {
+        if (data[index] == '\033' && index + 1 < length && data[index + 1] == '[') {
+            if (index > segment_start) {
+                std::fwrite(data + segment_start, 1, static_cast<unsigned int>(index - segment_start), file);
+            }
+            index += 2;
+            while (index < length && data[index] != 'm') {
+                index++;
+            }
+            if (index < length) {
+                index++;
+            }
+            segment_start = index;
+        } else {
+            index++;
+        }
+    }
+    if (length > segment_start) {
+        std::fwrite(data + segment_start, 1, static_cast<unsigned int>(length - segment_start), file);
+    }
+    std::fflush(file);
+}
+#endif
+
 class Logger {
 public:
     Logger()
@@ -279,14 +370,59 @@ public:
         , context(nullptr)
         , threshold(LogLevel::Debug)
         , use_color(LOGCOLOR != 0)
+#if LOGTOFILE
+        , log_file(nullptr)
+        , log_day(0)
+        , echo_console(true)
+#endif
     {
+#if LOGTOFILE
+        log_directory[0] = '\0';
+        setLogFile();
+#endif
     }
+
+#if LOGTOFILE
+    ~Logger()
+    {
+        closeLogFile();
+    }
+#endif
 
     void setSink(WriteFunc func, void* ctx)
     {
         write_func = func;
         context = ctx;
     }
+
+#if LOGTOFILE
+    bool setLogFile(const char* directory = nullptr, bool echo = true)
+    {
+        int pos = 0;
+        log_directory[0] = '\0';
+        if (directory != nullptr) {
+            appendText(log_directory, pos, LOGFILEPATHSIZE, directory);
+            log_directory[pos] = '\0';
+        }
+        echo_console = echo;
+        closeLogFile();
+        int today = getDayKey();
+        log_file = openDailyFile(log_directory, today);
+        if (log_file != nullptr) {
+            log_day = today;
+        }
+        return log_file != nullptr;
+    }
+
+    void closeLogFile()
+    {
+        if (log_file != nullptr) {
+            std::fclose(log_file);
+            log_file = nullptr;
+        }
+        log_day = 0;
+    }
+#endif
 
     void setLevel(LogLevel level)
     {
@@ -329,14 +465,58 @@ public:
         appendChar(buffer, pos, LOGBUFSIZE, '\n');
         buffer[pos] = '\0';
 
+#if LOGTOFILE
+        if (log_file != nullptr) {
+            if (echo_console) {
+                write_func(buffer, pos, context);
+            }
+            ensureDailyFile();
+            writeCleanFile(buffer, pos, log_file);
+        } else {
+            write_func(buffer, pos, context);
+        }
+#else
         write_func(buffer, pos, context);
+#endif
     }
 
 private:
+#if LOGTOFILE
+    std::FILE* openDailyFile(const char* directory, int day_key)
+    {
+        char path[LOGFILEPATHSIZE];
+        buildDailyPath(path, LOGFILEPATHSIZE, directory, day_key);
+        return std::fopen(path, "ab");
+    }
+
+    void ensureDailyFile()
+    {
+        int today = getDayKey();
+        if (today == log_day) {
+            return;
+        }
+        std::FILE* next = openDailyFile(log_directory, today);
+        if (next == nullptr) {
+            return;
+        }
+        if (log_file != nullptr) {
+            std::fclose(log_file);
+        }
+        log_file = next;
+        log_day = today;
+    }
+#endif
+
     WriteFunc write_func;
     void* context;
     LogLevel threshold;
     bool use_color;
+#if LOGTOFILE
+    std::FILE* log_file;
+    int log_day;
+    bool echo_console;
+    char log_directory[LOGFILEPATHSIZE];
+#endif
 };
 
 #if LOGWINVT

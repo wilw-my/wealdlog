@@ -14,6 +14,17 @@ jobs:
           clang++ -std=c++11 -Wall -Wextra -Wpedantic -DLOGHOSTED -DLOGLEVEL=0 example.cpp -o example
           ./example
 
+  logtofile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: daily file build and run
+        run: |
+          clang++ -std=c++11 -Wall -Wextra -Wpedantic -DLOGHOSTED -DLOGTOFILE=1 -DLOGLEVEL=0 example.cpp -o example
+          ./example
+          test -s "$(date +%Y-%m-%d).log"
+          if grep -q "$(printf '\033')" "$(date +%Y-%m-%d).log"; then exit 1; fi
+
   freestanding:
     runs-on: ubuntu-latest
     steps:

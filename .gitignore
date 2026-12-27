@@ -12,6 +12,9 @@
 *.exp
 *.d
 
+# Runtime logs
+*.log
+
 # Scratch / fallback build
 .nocrt/
 
